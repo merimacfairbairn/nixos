@@ -18,7 +18,10 @@
   }: let
     cfg = config.preferences.hermes;
     user = config.preferences.mainUser.username;
-    hermes = inputs'.hermes-agent.packages.default;
+    # Upstream's package stamps version 0.0.0 unless told otherwise, and Hermes refuses to load any plugin
+    # whose `requires_hermes` that fails (advanced-delegation needs >=0.22.5, google >=0.23.6, ...).
+    # Keep this in step with the hermes-agent ref in flake.nix.
+    hermes = inputs'.hermes-agent.packages.default.override {version = "1.0.4";};
     # User units start with a minimal PATH; give the agent's terminal the system and user tools.
     userPath = lib.concatStringsSep ":" [
       "%h/.local/bin"
