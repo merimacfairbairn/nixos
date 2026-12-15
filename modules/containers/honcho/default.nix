@@ -1,5 +1,7 @@
 {self, ...}: {
   # Honcho: self-hosted memory server for the Hermes agents (all profiles, all machines on the tailnet).
+  # Sized for server01 (i5-6300U, 2 cores/4 threads, 7.6 GB RAM shared with immich and Home Assistant): about
+  # 4.6 GB in total, every part memory-capped, the model servers at Nice 10.
   # Every model call stays on this box: two CPU llama.cpp servers (a 4B instruct model for the deriver,
   # dialectic, summaries and dreams; a 0.6B embedding model). Settings: ./config.toml.
   # Hermes side: `hermes plugins install honcho`, then baseUrl http://server01.<tailnet>:8000 (see the
@@ -21,7 +23,10 @@
         file = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
         url = "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
         sha256 = "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597";
-        flags = ["--ctx-size" "16384" "--jinja"];
+        # 8k context, one slot, q8 KV cache: about 3.4 GB with the weights (file-backed, so reclaimable).
+        flags = ["--ctx-size" "8192" "--parallel" "1" "--flash-attn" "on" "--cache-type-k" "q8_0" "--cache-type-v" "q8_0" "--jinja"];
+        memoryHigh = "3584M";
+        memoryMax = "4G";
       };
       embed = {
         alias = "honcho-embed";
@@ -29,7 +34,10 @@
         file = "Qwen3-Embedding-0.6B-Q8_0.gguf";
         url = "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf";
         sha256 = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439";
-        flags = ["--ctx-size" "8192" "--embeddings" "--pooling" "last"];
+        # A whole input must fit one micro-batch for pooled embeddings; config.toml caps inputs at 2000 tokens.
+        flags = ["--ctx-size" "2048" "--parallel" "1" "--batch-size" "2048" "--ubatch-size" "2048" "--embeddings" "--pooling" "last"];
+        memoryHigh = "900M";
+        memoryMax = "1200M";
       };
     };
     honchoConfig = "${./config.toml}:/app/config.toml:ro";
@@ -56,6 +64,9 @@
         Restart = "on-failure";
         RestartSec = 10;
         Nice = 10;
+        # server01 has 7.6 GB shared with immich and Home Assistant: throttle, never crowd them out.
+        MemoryHigh = m.memoryHigh;
+        MemoryMax = m.memoryMax;
       };
     };
   in {
@@ -97,6 +108,7 @@
         };
         cmd = ["postgres" "-c" "max_connections=200"];
         ports = ["127.0.0.1:5433:5432"];
+        extraOptions = ["--memory=512m"];
         volumes = [
           "${dir}/postgres:/var/lib/postgresql/data"
           "${./init.sql}:/docker-entrypoint-initdb.d/init.sql:ro"
@@ -113,7 +125,7 @@
           "/app/.venv/bin/python scripts/provision_db.py && /app/.venv/bin/python scripts/configure_embeddings.py --yes && exec /app/.venv/bin/fastapi run --host 0.0.0.0 --workers 1 src/main.py"
         ];
         volumes = [honchoConfig];
-        extraOptions = ["--network=host"];
+        extraOptions = ["--network=host" "--memory=768m"];
         dependsOn = ["honcho-postgres"];
       };
       honcho-deriver = {
@@ -121,7 +133,7 @@
         entrypoint = "/app/.venv/bin/python";
         cmd = ["-m" "src.deriver"];
         volumes = [honchoConfig];
-        extraOptions = ["--network=host"];
+        extraOptions = ["--network=host" "--memory=768m"];
         dependsOn = ["honcho-api"];
       };
     };

@@ -1,7 +1,7 @@
 # Honcho (self-hosted memory for Hermes agents) with every model call on local llama.cpp servers.
 # Mounted read-only at /app/config.toml in the honcho-api and honcho-deriver containers (host network).
 # Ports: Postgres 127.0.0.1:5433 (container), LLM 127.0.0.1:8101 and embeddings 127.0.0.1:8102 (systemd).
-# Input caps are sized for a 4B model with a 16k context; the Anthropic "organizer" module is skipped
+# Input caps are sized for a 4B model with an 8k context (server01's RAM); the Anthropic "organizer" module is skipped
 # automatically because no Anthropic key is set.
 
 [app]
@@ -17,14 +17,14 @@ CONNECTION_URI = "postgresql+psycopg://postgres:honcho@127.0.0.1:5433/postgres"
 USE_AUTH = false
 
 [llm]
-DEFAULT_MAX_TOKENS = 2000
+DEFAULT_MAX_TOKENS = 1500
 # llama-server ignores the key, but the OpenAI transport wants one.
 OPENAI_API_KEY = "local-llama-cpp"
 
 [embedding]
 VECTOR_DIMENSIONS = 1024
-MAX_INPUT_TOKENS = 8000
-MAX_TOKENS_PER_REQUEST = 32000
+MAX_INPUT_TOKENS = 2000
+MAX_TOKENS_PER_REQUEST = 16000
 
 [embedding.model_config]
 transport = "openai"
@@ -38,12 +38,12 @@ base_url = "http://127.0.0.1:8102/v1"
 [deriver]
 ENABLED = true
 WORKERS = 1
-MAX_INPUT_TOKENS = 12000
+MAX_INPUT_TOKENS = 6000
 
 [deriver.model_config]
 transport = "openai"
 model = "honcho-llm"
-max_output_tokens = 2000
+max_output_tokens = 1500
 
 [deriver.model_config.overrides]
 base_url = "http://127.0.0.1:8101/v1"
@@ -52,9 +52,9 @@ base_url = "http://127.0.0.1:8101/v1"
 ENABLED = true
 
 [dialectic]
-MAX_OUTPUT_TOKENS = 2000
-MAX_INPUT_TOKENS = 12000
-SESSION_HISTORY_MAX_TOKENS = 3000
+MAX_OUTPUT_TOKENS = 1500
+MAX_INPUT_TOKENS = 6000
+SESSION_HISTORY_MAX_TOKENS = 2000
 
 [dialectic.levels.minimal]
 MAX_TOOL_ITERATIONS = 1
@@ -111,9 +111,9 @@ base_url = "http://127.0.0.1:8101/v1"
 
 [summary]
 ENABLED = true
-MAX_TOKENS_SHORT = 1000
-MAX_TOKENS_LONG = 2500
-MAX_INPUT_TOKENS = 12000
+MAX_TOKENS_SHORT = 800
+MAX_TOKENS_LONG = 1500
+MAX_INPUT_TOKENS = 6000
 
 [summary.model_config]
 transport = "openai"
@@ -124,8 +124,8 @@ base_url = "http://127.0.0.1:8101/v1"
 
 [dream]
 ENABLED = true
-MAX_TOOL_ITERATIONS = 10
-DEDUCTION_MAX_TOOL_ITERATIONS = 6
+MAX_TOOL_ITERATIONS = 6
+DEDUCTION_MAX_TOOL_ITERATIONS = 4
 
 [dream.deduction_model_config]
 transport = "openai"
