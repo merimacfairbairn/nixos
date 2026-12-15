@@ -21,7 +21,7 @@
       hostName = "station01";
     };
 
-    boot.kernelPackages = pkgs.linuxKernel_zen;
+    boot.kernelPackages = pkgs.linuxPackages_zen;
 
     disko.diskDevice = "/dev/disk/by-id/nvme-WD_Blue_SN570_1TB_22404S801452";
 
