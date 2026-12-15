@@ -25,6 +25,10 @@
 
     boot.kernelPackages = pkgs.linuxPackages_zen;
 
+    # Same user name as on the Arch install, so the absolute /home/aboba paths in ~/.hermes
+    # (profile configs, docker mounts, launch files, venvs) keep working after the migration.
+    preferences.mainUser.username = "aboba";
+
     disko.diskDevice = "/dev/disk/by-id/nvme-WD_Blue_SN570_1TB_22404S801452";
 
     imports = [
