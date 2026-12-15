@@ -30,6 +30,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Hermes Agent: pinned to the release running on the Arch install. No nixpkgs follows on
+    # purpose: upstream's uv2nix Python set is only tested against its own locked nixpkgs.
+    hermes-agent.url = "github:NousResearch/hermes-agent/v1.0.4";
+
     # Additional dependencies
     preservation.url = "github:nix-community/preservation";
 

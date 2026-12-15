@@ -10,6 +10,7 @@
       development
       steam
       nvidiaDrivers
+      hermes
 
       preservation
       diskoTmpfsRoot
