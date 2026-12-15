@@ -9,6 +9,7 @@
       desktop
       development
       steam
+      nvidiaDrivers
 
       preservation
       diskoTmpfsRoot
