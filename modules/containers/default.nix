@@ -5,6 +5,7 @@
       containerImmich
       containerKuma
       containerHomeassistant
+      containerHoncho
     ];
   in
     {
