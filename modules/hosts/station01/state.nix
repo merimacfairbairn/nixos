@@ -5,7 +5,7 @@
   #   preservation (core): .ssh Documents Projects .zsh_history .cache/nix .local/state/wireplumber
   #   desktop bundle:      .config/mozilla .config/syncthing .config/keepassxc .local/state/keepassxc
   #   steam:               .local/share/Steam (including saves and Proton prefixes) .steam
-  #   hermes:              .hermes agent-workspace .local/bin Strata/uv/sdcpp/hermes-kpxc data, HF cache, ...
+  #   hermes:              .hermes (incl. the agent-workspace vault) .local/bin Strata/uv/sdcpp/hermes-kpxc data, HF cache, ...
   #   nvim:                its own data dir
   # Copy steps: Hermes/Runbooks/hermes-arch-to-nixos-station01.md in the Obsidian vault.
   flake.modules.nixos.station01State = {
