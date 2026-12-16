@@ -128,7 +128,8 @@
         ".local/state/strata"
         ".local/share/sdcpp"
         ".local/share/hermes-kpxc"
-        ".local/share/uv" # Pythons behind the hermes-kpxc venv
+        ".local/share/uv" # uv's Pythons (Unsloth Studio's venv; hermes-kpxc's once rebuilt on uv)
+        ".config/hermes-hook" # inbox.secret: the webhook secret used by ~/.local/bin/hermes-hook
         ".cache/hermes-watch-chrome" # persistent browser profile for the eBay watch
         ".cache/huggingface"
         ".cua-driver"

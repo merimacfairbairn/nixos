@@ -6,14 +6,14 @@
   flake.nixosConfigurations.station01 = inputs.nixpkgs.lib.nixosSystem {
     modules = with self.modules.nixos; [
       station01Config
+      station01State
       desktop
       development
       steam
       nvidiaDrivers
       hermes
 
-      preservation
-      diskoTmpfsRoot
+      diskoTmpfsRoot # its preservation module comes with the desktop bundle
       securebootTPM
     ];
   };

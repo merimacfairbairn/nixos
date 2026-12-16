@@ -8,7 +8,15 @@
     lib,
     ...
   }: {
-    imports = [inputs.preservation.nixosModules.default];
+    imports = [
+      inputs.preservation.nixosModules.default
+      {
+        key = "nixconf:preferences.mediaDrive"; # imported once even if this module arrives twice
+        options.preferences.mediaDrive.enable = lib.mkEnableOption ''
+          a separate drive that the host mounts at ~/Media itself. ~/Media is then left out of /persist,
+          because preserving it would put a second mount on the same path'';
+      }
+    ];
 
     boot.tmp.cleanOnBoot = true;
 
@@ -64,14 +72,15 @@
 
         users.${config.preferences.mainUser.username} = {
           files = [".zsh_history"];
-          directories = [
-            ".local/state/wireplumber"
-            ".cache/nix"
-            ".ssh"
-            "Documents"
-            "Projects"
-            "Media"
-          ];
+          directories =
+            [
+              ".local/state/wireplumber"
+              ".cache/nix"
+              ".ssh"
+              "Documents"
+              "Projects"
+            ]
+            ++ lib.optional (!config.preferences.mediaDrive.enable) "Media";
         };
 
         users.root = {
