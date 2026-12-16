@@ -46,6 +46,7 @@
                 passwordFile = "/tmp/luks-pass"; # install-time only
                 settings = {
                   allowDiscards = true;
+                  # TPM unlock: enrol or re-enrol with `sudo tpm-enroll` (secure-boot.nix, PCRs 0+7).
                   crypttabExtraOpts = ["tpm2-device=auto"];
                 };
                 content = {
