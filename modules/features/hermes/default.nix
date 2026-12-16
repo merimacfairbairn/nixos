@@ -183,8 +183,7 @@
   }: {
     preservation.preserveAt."/persist".users.${config.preferences.mainUser.username}.directories =
       lib.mkIf (config.preferences.hermes.enable or false) [
-        ".hermes" # all agent state: config, sessions, skills, memories, profiles, models
-        "agent-workspace" # Obsidian vault the agents write into
+        ".hermes" # all agent state: config, sessions, skills, memories, profiles, models, and the Obsidian vault the agents write into (.hermes/agent-workspace)
         ".local/bin" # hermes-kpxc, strata, profile wrappers
         ".local/share/strata"
         ".local/state/strata"
