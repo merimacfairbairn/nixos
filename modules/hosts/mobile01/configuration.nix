@@ -11,8 +11,7 @@
       upower
       sddm-autologin
 
-      preservation
-      diskoTmpfsRoot
+      diskoTmpfsRoot # its preservation module comes with the desktop bundle
       securebootTPM
     ];
   };
