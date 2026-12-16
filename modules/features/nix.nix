@@ -19,12 +19,8 @@
         ];
       };
 
-      gc = {
-        automatic = true;
-        dates = "daily";
-        options = "--delete-older-than 5d";
-      };
-
+      # Garbage collection is handled by programs.nh.clean below (keeps 3 + 14 days of generations);
+      # nix.gc would race it with a stricter policy (NixOS warns when both are enabled).
       optimise.automatic = true;
 
       nixPath = ["nixpkgs=${inputs.nixpkgs}"];
