@@ -22,11 +22,6 @@
       hostName = "server01";
     };
 
-    users.users.${config.preferences.mainUser.username} = {
-      hashedPasswordFile = lib.mkForce null;
-      initialPassword = "123";
-    };
-
     services.logind = {
       settings.Login = {
         HandleLidSwitch = "ignore";
