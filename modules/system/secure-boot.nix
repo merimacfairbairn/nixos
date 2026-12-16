@@ -20,16 +20,21 @@
       name = "tpm-enroll";
       runtimeInputs = [config.systemd.package pkgs.cryptsetup];
       text = ''
-        # Seal each TPM-unlocked LUKS volume's key to PCRs ${tpmPcrs}. Asks for the volume's passphrase;
-        # the passphrase slot stays, only the TPM slot is replaced.
+        # Seal each TPM-unlocked LUKS volume's key to PCRs ${tpmPcrs}, then test-unlock it with the TPM.
+        # Asks for the volume's passphrase; the passphrase slot stays, only the TPM slot is replaced.
+        # `tpm-enroll --check` only runs the test unlock.
         [ "$(id -u)" -eq 0 ] || { echo "Run it with sudo."; exit 1; }
         devices=(${lib.escapeShellArgs tpmDevices})
         [ "''${#devices[@]}" -gt 0 ] || { echo "No TPM-unlocked LUKS volumes on this host."; exit 0; }
         for dev in "''${devices[@]}"; do
-          echo "== $dev: sealing its key to the TPM with PCRs ${tpmPcrs}. Enter its passphrase when asked."
-          systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=${tpmPcrs} "$dev"
-          if cryptsetup --external-tokens-path ${config.systemd.package}/lib/cryptsetup \
-            open --test-passphrase --token-only --token-type systemd-tpm2 "$dev"; then
+          if [ "''${1:-}" != "--check" ]; then
+            echo "== $dev: sealing its key to the TPM with PCRs ${tpmPcrs}. Enter its passphrase when asked."
+            systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=${tpmPcrs} "$dev"
+          fi
+          # NixOS's cryptsetup ignores --external-tokens-path and loads token plugins by bare file
+          # name, so systemd's plugin directory goes on the loader path for the test unlock.
+          if LD_LIBRARY_PATH=${config.systemd.package}/lib/cryptsetup \
+            cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$dev"; then
             echo "OK: $dev unlocks with the TPM."
           else
             echo "WARNING: the TPM test unlock of $dev failed; its passphrase still works."
