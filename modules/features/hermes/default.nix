@@ -39,7 +39,11 @@
     };
 
     config = lib.mkIf cfg.enable {
-      environment.systemPackages = [hermes];
+      environment.systemPackages =
+        [hermes]
+        # What `hermes computer-use screen start` runs (the agents' own virtual screen): TigerVNC's Xvnc
+        # plus a minimal XFCE session (bots/desktop/runtime.py REQUIRED_BINARIES).
+        ++ (with pkgs; [tigervnc xfwm4 xfce4-panel xfdesktop xfce4-settings xfce4-terminal dbus xauth xdpyinfo xprop xsetroot xset setxkbmap]);
 
       # Prebuilt binaries kept in $HOME (Strata engine, stable-diffusion.cpp, llama, cua-driver,
       # uv-managed Pythons) need a dynamic loader and the usual runtime libraries.
@@ -106,6 +110,64 @@
             RestartSec = 5;
             TimeoutStopSec = 180;
           };
+        };
+
+        # The default (CLI) agent's own virtual screen (Xvnc + XFCE), never the real desktop.
+        hermes-bot-screen = {
+          description = "Virtual screen for the Hermes default (CLI) agent: its own Xvnc display";
+          wantedBy = ["default.target"];
+          after = ["hermes-gateway.service"];
+          environment.PATH = lib.mkForce userPath;
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${hermes}/bin/hermes computer-use screen start";
+            ExecStop = "${hermes}/bin/hermes computer-use screen stop --force";
+            TimeoutStartSec = 120;
+          };
+        };
+
+        # Hermes 1.0.4 copies the virtual screen's published env, XDG_* dirs included, into every terminal
+        # command while the screen runs, so nix, gh and sops miss ~/.config. Strip those lines from it
+        # (started by hermes-bot-screen-env.path; the screen's own processes keep their XDG dirs).
+        hermes-bot-screen-env = {
+          description = "Keep the Bot Desktop's XDG dirs out of the agent's terminal commands";
+          serviceConfig = {
+            Type = "oneshot";
+            # grep first: sed -i rewrites the file even without a match, which would re-trigger the .path unit.
+            ExecStart = "${pkgs.writeShellScript "hermes-bot-screen-env" ''
+              f="$HOME/.hermes/bot-desktop/env"
+              if ${pkgs.gnugrep}/bin/grep -q '^XDG_' "$f" 2>/dev/null; then ${pkgs.gnused}/bin/sed -i '/^XDG_/d' "$f"; fi
+            ''}";
+          };
+        };
+
+        # Loop doctor (loop-rescue plugin in ~/.hermes/plugins): Claude Opus fixes the causes of local-model
+        # loops in skills, prompts and scripts, commits them to ~/.hermes/agent-history, and reports on Telegram.
+        hermes-loop-doctor = {
+          description = "Hermes loop doctor: Claude Opus fixes the causes of local-model loops";
+          environment.PATH = lib.mkForce userPath;
+          unitConfig.ConditionPathExists = "%h/.hermes/plugins/loop-rescue/doctor.py";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.python3}/bin/python3 %h/.hermes/plugins/loop-rescue/doctor.py";
+            TimeoutStartSec = "80min";
+            Nice = 5;
+          };
+        };
+      };
+
+      systemd.user.paths.hermes-bot-screen-env = {
+        wantedBy = ["default.target"];
+        pathConfig.PathChanged = "%h/.hermes/bot-desktop/env";
+      };
+
+      systemd.user.timers.hermes-loop-doctor = {
+        wantedBy = ["timers.target"];
+        timerConfig = {
+          OnBootSec = "10min";
+          OnUnitInactiveSec = "15min"; # 15 minutes after each run ends
+          RandomizedDelaySec = 60;
         };
       };
 
