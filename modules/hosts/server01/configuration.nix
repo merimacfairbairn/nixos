@@ -7,6 +7,7 @@
     modules = with self.modules.nixos; [
       server
       server01Config
+      server01Backup
 
       diskoServer
       securebootTPM
