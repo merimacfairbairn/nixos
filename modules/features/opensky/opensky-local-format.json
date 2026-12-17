@@ -1,0 +1,78 @@
+{
+ "type": "object",
+ "properties": {
+  "answer": {
+   "type": "string",
+   "description": "Brief final answer. Empty while acting."
+  },
+  "steps": {
+   "type": "array",
+   "minItems": 0,
+   "maxItems": 8,
+   "items": {
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "open",
+       "move",
+       "click",
+       "double_click",
+       "right_click",
+       "scroll",
+       "press",
+       "type",
+       "label",
+       "box",
+       "line",
+       "copy_region",
+       "record",
+       "wait"
+      ]
+     },
+     "x": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000
+     },
+     "y": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000
+     },
+     "w": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000
+     },
+     "h": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000
+     },
+     "text": {
+      "type": "string",
+      "description": "Literal typing, label, shortcut or app name: calendar, mail, calculator, notes, files, browser, settings, music, camera, spotify, chrome, slack, textedit, notepad, desktop, downloads, documents, pictures, videos"
+     },
+     "dy": {
+      "type": "integer",
+      "description": "Scroll amount. Positive down."
+     },
+     "seconds": {
+      "type": "number",
+      "description": "Recording length, 1–15 seconds"
+     }
+    }
+   }
+  }
+ },
+ "required": [
+  "answer",
+  "steps"
+ ],
+ "additionalProperties": false
+}
