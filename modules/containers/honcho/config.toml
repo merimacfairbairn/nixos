@@ -38,15 +38,21 @@ base_url = "http://127.0.0.1:8102/v1"
 [deriver]
 ENABLED = true
 WORKERS = 1
-MAX_INPUT_TOKENS = 6000
+# One deriver call on server01's CPU took 10-25 min at 6000 in / 1500 out (7.7 tok/s read, 2 tok/s write),
+# longer than the default 5-min stale timeout, so claimed work was re-queued and the backlog grew. Smaller
+# batches plus a long stale timeout keep each call to a few minutes and stop the duplicate work.
+MAX_INPUT_TOKENS = 3000
+STALE_SESSION_TIMEOUT_MINUTES = 60
 
 [deriver.model_config]
 transport = "openai"
 model = "honcho-llm"
-max_output_tokens = 1500
+max_output_tokens = 800
 
 [deriver.model_config.overrides]
 base_url = "http://127.0.0.1:8101/v1"
+# Wait for the single CPU slot instead of failing after the client default and retrying from scratch.
+provider_params = { timeout = 1800.0 }
 
 [peer_card]
 ENABLED = true
@@ -67,6 +73,7 @@ model = "honcho-llm"
 
 [dialectic.levels.minimal.model_config.overrides]
 base_url = "http://127.0.0.1:8101/v1"
+provider_params = { timeout = 900.0 }
 
 [dialectic.levels.low]
 MAX_TOOL_ITERATIONS = 3
@@ -78,6 +85,7 @@ model = "honcho-llm"
 
 [dialectic.levels.low.model_config.overrides]
 base_url = "http://127.0.0.1:8101/v1"
+provider_params = { timeout = 900.0 }
 
 [dialectic.levels.medium]
 MAX_TOOL_ITERATIONS = 2
@@ -88,6 +96,7 @@ model = "honcho-llm"
 
 [dialectic.levels.medium.model_config.overrides]
 base_url = "http://127.0.0.1:8101/v1"
+provider_params = { timeout = 900.0 }
 
 [dialectic.levels.high]
 MAX_TOOL_ITERATIONS = 4
@@ -98,6 +107,7 @@ model = "honcho-llm"
 
 [dialectic.levels.high.model_config.overrides]
 base_url = "http://127.0.0.1:8101/v1"
+provider_params = { timeout = 900.0 }
 
 [dialectic.levels.max]
 MAX_TOOL_ITERATIONS = 6
@@ -108,6 +118,7 @@ model = "honcho-llm"
 
 [dialectic.levels.max.model_config.overrides]
 base_url = "http://127.0.0.1:8101/v1"
+provider_params = { timeout = 900.0 }
 
 [summary]
 ENABLED = true
@@ -123,7 +134,8 @@ model = "honcho-llm"
 base_url = "http://127.0.0.1:8101/v1"
 
 [dream]
-ENABLED = true
+# Off until Honcho's model runs on a GPU: dream passes are long LLM jobs that starve the deriver on this CPU.
+ENABLED = false
 MAX_TOOL_ITERATIONS = 6
 DEDUCTION_MAX_TOOL_ITERATIONS = 4
 
