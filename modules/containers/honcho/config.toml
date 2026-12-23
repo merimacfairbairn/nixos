@@ -1,6 +1,8 @@
-# Honcho (self-hosted memory for Hermes agents) with every model call on local llama.cpp servers.
+# Honcho (self-hosted memory for Hermes agents) with every model call on the user's own machines.
+# LLM calls go to haproxy on 127.0.0.1:8100: the PC's Strata (Qwen4 35B on its GPUs) while it answers, otherwise the
+# 4B llama.cpp server on this box. Both ignore the model name. See ./default.nix.
 # Mounted read-only at /app/config.toml in the honcho-api and honcho-deriver containers (host network).
-# Ports: Postgres 127.0.0.1:5433 (container), LLM 127.0.0.1:8101 and embeddings 127.0.0.1:8102 (systemd).
+# Ports: Postgres 127.0.0.1:5433 (container), LLM router 127.0.0.1:8100, local LLM 127.0.0.1:8101 and embeddings 127.0.0.1:8102 (systemd).
 # Input caps are sized for a 4B model with an 8k context (server01's RAM); the Anthropic "organizer" module is skipped
 # automatically because no Anthropic key is set.
 
@@ -50,9 +52,9 @@ model = "honcho-llm"
 max_output_tokens = 800
 
 [deriver.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
+base_url = "http://127.0.0.1:8100/v1"
 # Wait for the single CPU slot instead of failing after the client default and retrying from scratch.
-provider_params = { timeout = 1800.0 }
+provider_params = { timeout = 1800.0, extra_body = { chat_template_kwargs = { enable_thinking = false } } }
 
 [peer_card]
 ENABLED = true
@@ -72,8 +74,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.minimal.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8100/v1"
+provider_params = { timeout = 900.0, extra_body = { chat_template_kwargs = { enable_thinking = false } } }
 
 [dialectic.levels.low]
 MAX_TOOL_ITERATIONS = 3
@@ -84,8 +86,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.low.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8100/v1"
+provider_params = { timeout = 900.0, extra_body = { chat_template_kwargs = { enable_thinking = false } } }
 
 [dialectic.levels.medium]
 MAX_TOOL_ITERATIONS = 2
@@ -95,8 +97,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.medium.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8100/v1"
+provider_params = { timeout = 900.0, extra_body = { chat_template_kwargs = { enable_thinking = false } } }
 
 [dialectic.levels.high]
 MAX_TOOL_ITERATIONS = 4
@@ -106,8 +108,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.high.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8100/v1"
+provider_params = { timeout = 900.0, extra_body = { chat_template_kwargs = { enable_thinking = false } } }
 
 [dialectic.levels.max]
 MAX_TOOL_ITERATIONS = 6
@@ -117,8 +119,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.max.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8100/v1"
+provider_params = { timeout = 900.0, extra_body = { chat_template_kwargs = { enable_thinking = false } } }
 
 [summary]
 ENABLED = true
@@ -131,7 +133,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [summary.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
+base_url = "http://127.0.0.1:8100/v1"
+provider_params = { timeout = 900.0, extra_body = { chat_template_kwargs = { enable_thinking = false } } }
 
 [dream]
 # Off until Honcho's model runs on a GPU: dream passes are long LLM jobs that starve the deriver on this CPU.
@@ -144,14 +147,16 @@ transport = "openai"
 model = "honcho-llm"
 
 [dream.deduction_model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
+base_url = "http://127.0.0.1:8100/v1"
+provider_params = { timeout = 900.0, extra_body = { chat_template_kwargs = { enable_thinking = false } } }
 
 [dream.induction_model_config]
 transport = "openai"
 model = "honcho-llm"
 
 [dream.induction_model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
+base_url = "http://127.0.0.1:8100/v1"
+provider_params = { timeout = 900.0, extra_body = { chat_template_kwargs = { enable_thinking = false } } }
 
 [cache]
 ENABLED = false

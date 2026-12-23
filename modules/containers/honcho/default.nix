@@ -2,8 +2,8 @@
   # Honcho: self-hosted memory server for the Hermes agents (all profiles, all machines on the tailnet).
   # Sized for server01 (i5-6300U, 2 cores/4 threads, 7.6 GB RAM shared with immich and Home Assistant): about
   # 4.6 GB in total, every part memory-capped, the model servers at Nice 10.
-  # Every model call stays on this box: two CPU llama.cpp servers (a 4B instruct model for the deriver,
-  # dialectic, summaries and dreams; a 0.6B embedding model). Settings: ./config.toml.
+  # Every model call stays on the user's machines. The LLM work goes to the PC's Strata; the 4B model here takes
+  # over while the PC is off. Embeddings (a 0.6B model) always run here. Settings: ./config.toml.
   # Hermes side: `hermes plugins install honcho`, then baseUrl http://server01.<tailnet>:8000 (see the
   # runbook in the agent-workspace vault).
   flake.modules.nixos.containerHoncho = {
@@ -16,6 +16,8 @@
     # `latest` on 2026-12-15, pinned by digest; update both together.
     image = "ghcr.io/plastic-labs/honcho:latest@sha256:9f481b15f8ffe7f86a02ab5923c1996a12338a757079015519ced0d6ba3d9b61";
     apiPort = 8000;
+    # The PC's Tailscale address and the port of its honcho-strata-proxy, which only lets server01 in.
+    pcStrata = "100.79.145.12:8081";
     models = {
       llm = {
         alias = "honcho-llm";
@@ -96,6 +98,37 @@
           mv "$target.part" "$target"
         fi
       '') (lib.attrValues models);
+    };
+
+    # LLM router: the PC's Strata while it answers, else the small model here. The PC is often off, and Honcho's own
+    # fallback only starts after two timed-out attempts (about 15 minutes), so the health check decides instead.
+    services.haproxy = {
+      enable = true;
+      config = ''
+        global
+          maxconn 64
+          log /dev/log local0 notice
+        defaults
+          mode http
+          log global
+          timeout connect 3s
+          # One slow answer from the 4B model can take many minutes.
+          timeout client 30m
+          timeout server 30m
+          timeout check 5s
+        frontend honcho-in
+          bind 127.0.0.1:8100
+          default_backend honcho-llm
+        backend honcho-llm
+          option httpchk
+          http-check send meth GET uri /v1/models ver HTTP/1.1 hdr Host 127.0.0.1:8080
+          # Strata answers only to its own address (DNS rebinding protection); llama-server doesn't care.
+          http-request set-header Host 127.0.0.1:8080
+          option redispatch
+          retries 2
+          server pc ${pcStrata} check inter 10s fall 2 rise 2
+          server here 127.0.0.1:${toString models.llm.port} backup
+      '';
     };
 
     systemd.services.honcho-llm = llamaService models.llm;
