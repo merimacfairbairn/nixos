@@ -36,6 +36,13 @@
     # follows on purpose: upstream's uv2nix Python set is only tested against its own locked nixpkgs.
     hermes-agent.url = "github:NousResearch/hermes-agent/v1.0.8";
 
+    # Zen browser (not in nixpkgs). Same official release tarball as Arch's zen-browser-bin, so the
+    # restored profile opens without a downgrade. `nix flake update zen-browser` to follow releases.
+    zen-browser = {
+      url = "github:0xc000022070/zen-browser-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Additional dependencies
     preservation.url = "github:nix-community/preservation";
 
