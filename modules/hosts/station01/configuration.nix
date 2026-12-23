@@ -7,6 +7,7 @@
     modules = with self.modules.nixos; [
       station01Config
       station01State
+      station01Apps
       desktop
       development
       steam
