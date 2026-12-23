@@ -21,7 +21,7 @@
     # Upstream's package stamps version 0.0.0 unless told otherwise, and Hermes refuses to load any plugin
     # whose `requires_hermes` that fails (advanced-delegation needs >=0.22.5, google >=0.23.6, ...).
     # Keep this in step with the hermes-agent ref in flake.nix.
-    hermes = inputs'.hermes-agent.packages.default.override {version = "1.0.4";};
+    hermes = inputs'.hermes-agent.packages.default.override {version = "1.0.8";};
     # User units start with a minimal PATH; give the agent's terminal the system and user tools.
     userPath = lib.concatStringsSep ":" [
       "%h/.local/bin"
@@ -69,6 +69,17 @@
             PATH = lib.mkForce userPath;
           };
           serviceConfig = {
+            # The Webapp (webapp.host) binds the tailnet address, which tailscaled assigns up to a minute after
+            # boot, and the gateway only waits 20 s for it. Wait up to 120 s for a 100.x address on tailscale0,
+            # then start regardless so Telegram still comes up (the Arch install's wait-tailscale.conf drop-in).
+            ExecStartPre = "${pkgs.writeShellScript "hermes-wait-tailscale" ''
+              for _ in $(${pkgs.coreutils}/bin/seq 120); do
+                ${pkgs.iproute2}/bin/ip -4 -o addr show dev tailscale0 2>/dev/null | ${pkgs.gnugrep}/bin/grep -q 'inet 100\.' && exit 0
+                ${pkgs.coreutils}/bin/sleep 1
+              done
+              echo "tailscale address not up after 120s; starting anyway"
+            ''}";
+            TimeoutStartSec = 180;
             # --external-supervisor: restarts exit with 75 and systemd brings the gateway back.
             ExecStart = "${hermes}/bin/hermes gateway run --external-supervisor";
             ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
@@ -87,12 +98,13 @@
         };
 
         strata = {
-          description = "Strata inference server (qwen4-35b-a3b-compact, 127.0.0.1:8080)";
+          # Split over both cards (RTX 3060 12 GB + RTX 2060 SUPER 8 GB), as on Arch since 2026-12-19.
+          description = "Strata inference server (Qwen4-35B-A3B Balanced v3, RTX 3060 + 2060 SUPER, 127.0.0.1:8080)";
           wantedBy = ["default.target"];
           environment.PATH = lib.mkForce userPath;
           unitConfig.ConditionPathExists = "%h/.local/bin/strata";
           serviceConfig = {
-            ExecStart = "%h/.local/bin/strata serve --profile %h/.local/state/strata/launch/compact-256k.json --host 127.0.0.1 --port 8080 --parallel 1 --shutdown-timeout 30";
+            ExecStart = "%h/.local/bin/strata serve --profile %h/.local/state/strata/launch/balanced-256k.json --host 127.0.0.1 --port 8080 --parallel 1 --shutdown-timeout 30";
             Restart = "on-failure";
             RestartSec = 30;
             TimeoutStopSec = 60;
@@ -155,6 +167,65 @@
             Nice = 5;
           };
         };
+
+        # Watchdog profile: health checks every 30 min, security checks every 6 h, alerts through the watchdog
+        # Telegram bot (~/.hermes/profiles/watchdog/scripts/watchdog.py, stdlib only).
+        hermes-watchdog-health = {
+          description = "Hermes Watchdog: health checks (alerts via the watchdog Telegram bot)";
+          onFailure = ["hermes-watchdog-failed@%n.service"];
+          environment.PATH = lib.mkForce userPath;
+          unitConfig.ConditionPathExists = "%h/.hermes/profiles/watchdog/scripts/watchdog.py";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.python3}/bin/python3 %h/.hermes/profiles/watchdog/scripts/watchdog.py health";
+            TimeoutStartSec = "15min";
+            Nice = 10;
+          };
+        };
+        hermes-watchdog-security = {
+          description = "Hermes Watchdog: security checks (alerts via the watchdog Telegram bot)";
+          onFailure = ["hermes-watchdog-failed@%n.service"];
+          environment.PATH = lib.mkForce userPath;
+          unitConfig.ConditionPathExists = "%h/.hermes/profiles/watchdog/scripts/watchdog.py";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.python3}/bin/python3 %h/.hermes/profiles/watchdog/scripts/watchdog.py security";
+            TimeoutStartSec = "15min";
+            Nice = 10;
+          };
+        };
+        # Tells the user that a watchdog check itself failed: watchdog bot first, messenger bot as a fallback.
+        "hermes-watchdog-failed@" = {
+          description = "Tell the user on Telegram that the Hermes Watchdog unit %i failed";
+          environment.PATH = lib.mkForce userPath;
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.writeShellScript "hermes-watchdog-failed" ''
+              msg="Watchdog: the check $1 itself failed. Details: journalctl --user -u $1"
+              ${hermes}/bin/hermes -p watchdog send -q -t telegram:1062278422 "$msg" ||
+                ${hermes}/bin/hermes -p messenger send -q -t telegram:1062278422 "$msg"
+            ''} %i";
+          };
+        };
+
+        # llama.cpp FIM server for Neovim ghost text (llama.vim) on 127.0.0.1:8012. Prebuilt llama-server
+        # binaries in ~/.local/share/llama.cpp (nix-ld), settings in ~/.config/llama-fim/llama-fim.env.
+        llama-fim = {
+          description = "llama.cpp FIM server for Neovim ghost text (llama.vim), 127.0.0.1:8012";
+          wantedBy = ["default.target"];
+          environment.PATH = lib.mkForce userPath;
+          unitConfig.ConditionPathExists = "%h/.config/llama-fim/run-llama-fim.sh";
+          serviceConfig = {
+            Type = "exec";
+            EnvironmentFile = "%h/.config/llama-fim/llama-fim.env";
+            ExecStart = "${pkgs.bash}/bin/bash %h/.config/llama-fim/run-llama-fim.sh";
+            Nice = 10;
+            IOSchedulingClass = "idle";
+            MemoryMax = "4G";
+            Restart = "on-failure";
+            RestartSec = 15;
+          };
+        };
       };
 
       systemd.user.paths.hermes-bot-screen-env = {
@@ -170,6 +241,23 @@
           RandomizedDelaySec = 60;
         };
       };
+      systemd.user.timers.hermes-watchdog-health = {
+        wantedBy = ["timers.target"];
+        timerConfig = {
+          OnBootSec = "5min";
+          OnUnitActiveSec = "30min";
+          Persistent = true;
+        };
+      };
+      systemd.user.timers.hermes-watchdog-security = {
+        wantedBy = ["timers.target"];
+        timerConfig = {
+          OnBootSec = "15min";
+          OnUnitActiveSec = "6h";
+          RandomizedDelaySec = "10min";
+          Persistent = true;
+        };
+      };
 
       # Webapp (9120) and webhook (8644) bind to the tailnet address only.
       networking.firewall.interfaces.tailscale0.allowedTCPPorts = [8644 9120];
@@ -183,12 +271,19 @@
   }: {
     preservation.preserveAt."/persist".users.${config.preferences.mainUser.username}.directories =
       lib.mkIf (config.preferences.hermes.enable or false) [
-        ".hermes" # all agent state: config, sessions, skills, memories, profiles, models, and the Obsidian vault the agents write into (.hermes/agent-workspace)
+        {
+          directory = ".hermes"; # all agent state: config, sessions, skills, memories, profiles, models, plugins, cron, kanban and the Obsidian vault (.hermes/brain)
+          mode = "0700"; # as on Arch: .env, auth.json and the profiles' bot tokens live here
+        }
         ".local/bin" # hermes-kpxc, strata, profile wrappers
         ".local/share/strata"
         ".local/state/strata"
+        ".config/strata" # Strata's settings, model profiles and launch presets
         ".local/share/sdcpp"
         ".local/share/hermes-kpxc"
+        ".config/hermes-kpxc" # association.json: hermes-kpxc's KeePassXC association (without it KeePassXC must re-approve)
+        ".local/share/llama.cpp" # prebuilt llama-server builds that llama-fim runs
+        ".config/llama-fim" # llama-fim's launcher and settings
         ".local/share/uv" # uv's Pythons behind the hermes-kpxc, kdbx-drive-backup and Unsloth venvs
         ".config/hermes-hook" # inbox.secret: the webhook secret used by ~/.local/bin/hermes-hook
         ".cache/hermes-watch-chrome" # persistent browser profile for the eBay watch
