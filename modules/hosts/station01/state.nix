@@ -131,6 +131,12 @@
     };
     networking.firewall.interfaces.tailscale0.allowedTCPPorts = [8077];
 
+    # Keep the tailnet node the Arch install was: restoring Arch's /var/lib/tailscale (preserved by the desktop
+    # bundle) before tailscaled's first start keeps its node key and 100.79.145.12. Its name `pc` came from
+    # Arch's OS hostname (PC; prefs Hostname empty), so pin it: without this the node would rename itself to
+    # station01 and pc.cuttlefish-gentoo.ts.net (server01's backup target, webapp/webhook hosts) would break.
+    services.tailscale.extraSetFlags = ["--hostname=pc"];
+
     # Pruning and integrity checks of server01's repo run here, because server01 can't delete.
     systemd.user.services.restic-prune-server01 = {
       description = "Prune and check server01's restic backups";
