@@ -1,5 +1,6 @@
 {
   self,
+  inputs,
   moduleWithSystem,
   ...
 }: {
@@ -10,7 +11,11 @@
   #   - the package comes from the upstream flake (pinned in flake.nix);
   #   - gateway, Strata (local LLM) and the daedalus image endpoint run as systemd user units,
   #     started at boot through linger.
-  flake.modules.nixos.hermes = moduleWithSystem ({inputs', ...}: {
+  flake.modules.nixos.hermes = moduleWithSystem ({
+    inputs',
+    system,
+    ...
+  }: {
     config,
     lib,
     pkgs,
@@ -21,7 +26,28 @@
     # Upstream's package stamps version 0.0.0 unless told otherwise, and Hermes refuses to load any plugin
     # whose `requires_hermes` that fails (advanced-delegation needs >=0.22.5, google >=0.23.6, ...).
     # Keep this in step with the hermes-agent ref in flake.nix.
-    hermes = inputs'.hermes-agent.packages.default.override {version = "1.0.8";};
+    # The Nix package's Python environment is fixed at build time, and Hermes refuses a plugin whose Python
+    # requirement is missing from it. So what `hermes pm install` added on Arch has to be named here:
+    #   piper      the local voice (CLI and Housemate)
+    #   honcho-ai  the honcho plugin, the agents' shared memory on server01
+    # Its other requirements (httpx, pydantic, certifi) already ship with Hermes; adding them again would collide.
+    hermesPython = inputs.hermes-agent.inputs.nixpkgs.legacyPackages.${system}.python314Packages;
+    honcho-ai = hermesPython.buildPythonPackage {
+      pname = "honcho-ai";
+      version = "2.11.0"; # the version on the Arch install
+      format = "wheel";
+      src = pkgs.fetchurl {
+        url = "https://files.pythonhosted.org/packages/d6/16/c88f61502e5b8478606976592911e2e87ef16688519dc4be1d3d2ad05081/honcho_ai-2.11.0-py3-none-any.whl";
+        hash = "sha256-TyjBzz8ej5EZ5guim1Ybj0H1jkjJapVtJdJvudAZnw4=";
+      };
+      dontCheckRuntimeDeps = true;
+      doCheck = false;
+    };
+    hermes = inputs'.hermes-agent.packages.default.override {
+      version = "1.0.8";
+      extraDependencyGroups = ["piper"];
+      extraPythonPackages = [honcho-ai];
+    };
     # User units start with a minimal PATH; give the agent's terminal the system and user tools.
     userPath = lib.concatStringsSep ":" [
       "%h/.local/bin"
@@ -261,6 +287,8 @@
 
       # Webapp (9120) and webhook (8644) bind to the tailnet address only.
       networking.firewall.interfaces.tailscale0.allowedTCPPorts = [8644 9120];
+      # Housemate, the room speakers (the old Pixel 7a): LAN only, as in the Arch install's ufw rule.
+      networking.firewall.interfaces.eno1.allowedTCPPorts = [8742];
     };
   });
 
