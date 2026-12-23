@@ -24,7 +24,9 @@
         url = "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
         sha256 = "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597";
         # 8k context, one slot, q8 KV cache: about 3.4 GB with the weights (file-backed, so reclaimable).
-        flags = ["--ctx-size" "8192" "--parallel" "1" "--flash-attn" "on" "--cache-type-k" "q8_0" "--cache-type-v" "q8_0" "--jinja"];
+        # --cache-ram 0: llama-server otherwise keeps up to 8 GB of old prompts. On 2026-12-23 that had pushed 7.4 GB of
+        # this process into swap, filled server01's swap and made every deriver call time out.
+        flags = ["--cache-ram" "0" "--ctx-size" "8192" "--parallel" "1" "--flash-attn" "on" "--cache-type-k" "q8_0" "--cache-type-v" "q8_0" "--jinja"];
         memoryHigh = "3584M";
         memoryMax = "4G";
       };
@@ -35,7 +37,7 @@
         url = "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf";
         sha256 = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439";
         # A whole input must fit one micro-batch for pooled embeddings; config.toml caps inputs at 2000 tokens.
-        flags = ["--ctx-size" "2048" "--parallel" "1" "--batch-size" "2048" "--ubatch-size" "2048" "--embeddings" "--pooling" "last"];
+        flags = ["--cache-ram" "0" "--ctx-size" "2048" "--parallel" "1" "--batch-size" "2048" "--ubatch-size" "2048" "--embeddings" "--pooling" "last"];
         memoryHigh = "900M";
         memoryMax = "1200M";
       };
