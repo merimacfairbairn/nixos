@@ -39,6 +39,39 @@
       ethtool
       traceroute
       speedtest-cli
+
+      # Keyboard firmware (Corne; the firmware checkout is ~/Downloads/qmk_firmware) and mouse settings (G502)
+      qmk
+      piper
+
+      mullvad-vpn # the desktop app
+    ];
+
+    # udev rules so the user can flash QMK keyboards without root, and the daemon behind Piper.
+    hardware.keyboard.qmk.enable = true;
+    services.ratbagd.enable = true;
+
+    # Mullvad with its desktop app. Its account and settings live in /etc/mullvad-vpn. While it is connected,
+    # its firewall blocks Tailscale traffic: the phones and server01 can't reach this PC until it disconnects.
+    services.mullvad-vpn.enable = true; # the daemon and the `mullvad` command; the app is a separate package
+
+    # Printing. Network printers are found over mDNS and used driverless (IPP Everywhere, AirPrint). cups-browsed
+    # stays off: CUPS finds them itself, and it had a remote code execution hole (CVE-2024-47176).
+    services.printing = {
+      enable = true;
+      browsed.enable = false;
+    };
+    services.avahi = {
+      enable = true;
+      nssmdns4 = true;
+      openFirewall = true;
+    };
+    programs.system-config-printer.enable = true;
+
+    preservation.preserveAt."/persist".directories = [
+      "/etc/mullvad-vpn"
+      "/var/cache/mullvad-vpn"
+      "/var/lib/cups"
     ];
   };
 }
