@@ -8,6 +8,7 @@
       station01Config
       station01State
       station01Apps
+      station01Desktop
       desktop
       development
       steam

@@ -159,6 +159,8 @@
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
+            # After a power cut Hermes refuses the agent's signed-in browser profile until its old lock is gone.
+            ExecStartPre = "-${pkgs.python3}/bin/python3 %h/.hermes/scripts-local/clear-stale-browser-locks.py";
             ExecStart = "${hermes}/bin/hermes computer-use screen start";
             ExecStop = "${hermes}/bin/hermes computer-use screen stop --force";
             TimeoutStartSec = 120;
