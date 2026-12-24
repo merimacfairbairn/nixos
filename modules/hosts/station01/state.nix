@@ -1,15 +1,20 @@
-{...}: {
+{moduleWithSystem, ...}: {
   # What this PC needs from its Arch install to keep working as station01. station01's root and /home are a
   # tmpfs (disko-tmpfs-root): after every reboot only /nix, /persist and the preserved paths are left.
   # From an inventory of the Arch install (2026-12-16), minus what other modules already preserve:
   #   preservation (core): .ssh Documents Projects .zsh_history .cache/nix .local/state/wireplumber
   #   desktop bundle:      .config/mozilla .config/syncthing .config/keepassxc .local/state/keepassxc
   #   steam:               .local/share/Steam (including saves and Proton prefixes) .steam
-  #   hermes:              .hermes (incl. the agent-workspace vault) .local/bin Strata/uv/sdcpp/hermes-kpxc data, HF cache, ...
+  #   hermes:              .hermes (incl. the Obsidian vault .hermes/brain) .local/bin Strata/uv/sdcpp/hermes-kpxc/llama-fim data, HF cache, ...
   #   nvim:                its own data dir
-  # Copy steps: Hermes/Runbooks/hermes-arch-to-nixos-station01.md in the Obsidian vault.
-  flake.modules.nixos.station01State = {
+  # Install and restore steps: Setup/Runbooks/hermes-arch-to-nixos-station01.md in the Obsidian vault (~/.hermes/brain).
+  flake.modules.nixos.station01State = moduleWithSystem ({
+    inputs',
+    flakeLocation,
+    ...
+  }: {
     config,
+    lib,
     pkgs,
     ...
   }: let
@@ -17,7 +22,17 @@
     home = "/home/${user}";
     restic = "${pkgs.restic}/bin/restic";
   in {
+    # sshd makes this newer host key type itself. Unpreserved it would change at every boot, and clients that
+    # remember it would warn about a changed host key.
+    preservation.preserveAt."/persist".files = [
+      {
+        file = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
+        how = "symlink";
+        configureParent = true;
+      }
+    ];
     preservation.preserveAt."/persist".users.${user} = {
+      commonMountOptions = ["x-gvfs-hide"]; # else file managers list every folder below as a device
       directories = [
         # Logins and keys
         ".local/share/keyrings" # gnome-keyring: Chromium's cookie key ("Chromium Safe Storage") and app secrets
@@ -40,6 +55,8 @@
         "Pictures"
         "Org" # org notes, synced with Orgzly over Syncthing
         ".cfg" # dotfiles repo (bare git)
+        ".local/share/hermes-deploy" # git worktrees of nixconf (honcho branches) that nixconf/.git/worktrees points at
+        ".config/obsidian" # Obsidian's app state: which vaults it opens (~/.hermes/brain)
         ".drive.bk" # older copy of Google Drive
         ".local/share/kdbx-drive-backup" # venv of the KeePassXC -> Google Drive backup (timer below)
         # Local AI work
@@ -48,12 +65,25 @@
         "llama.cpp"
         ".llama-app"
         "models"
+        # Large caches: / is a tmpfs of a quarter of the RAM, and uv's alone was 10 GB on Arch
+        ".cache/uv"
+        ".cache/whisper" # speech-to-text models
         # Game saves kept outside Steam's folders
         ".config/StardewValley"
         ".local/share/Terraria"
+        ".local/share/HotlineMiami"
+        ".local/share/HotlineMiami2"
         ".config/WarThunder"
+      ]
+      # This flake with its local branches. An --impure build from ~/nixconf already preserves it as the
+      # flake location (system/preservation); a pure build (nixos-install) does not, so add it here then.
+      ++ lib.optional (flakeLocation != "${home}/nixconf") "nixconf";
+      files = [
+        ".gitconfig"
+        ".git-credentials" # git's HTTPS credential store
+        ".claude.json" # Claude Code: account, settings and MCP servers
+        ".local/state/kdbx-drive-backup.json" # last uploaded KeePassXC hash (else one extra upload)
       ];
-      files = [".gitconfig"];
     };
 
     # User services start at boot, not only after a login: server01 pushes its backups to this PC at 03:30.
@@ -61,8 +91,8 @@
 
     # The separate backup drive (sda1: LUKS + ext4) at ~/Media, as on Arch. It holds the Arch backup and
     # server01's restic backups, and is never touched by disko. nofail: a missing key or drive never blocks
-    # boot. Put its key at /persist/etc/cryptsetup-keys.d/media.key (on Arch: `sudo cat /etc/crypttab` shows
-    # which key file it uses), or change the key path to `none` to be asked for the passphrase instead.
+    # boot. Its key file must be at /persist/etc/cryptsetup-keys.d/media.key. Arch had none (it unlocked the drive
+    # with the TPM): the runbook's "Before" step 3 makes one, and the system backup carries it over.
     preferences.mediaDrive.enable = true;
     environment.etc.crypttab.text = ''
       media UUID=9e541e8e-6e05-4be8-92ea-93c01d0220c0 /persist/etc/cryptsetup-keys.d/media.key luks,nofail
@@ -79,8 +109,9 @@
     services.gnome.gcr-ssh-agent.enable = false; # keep the base bundle's ssh-agent (only one can run)
     security.pam.services.sddm.enableGnomeKeyring = true;
 
-    # Syncthing as the user. Its keys and config live in ~/.config/syncthing (preserved by the desktop bundle);
-    # copy the Arch install's ~/.local/state/syncthing/* there before the first start to keep the device ID.
+    # Syncthing as the user. Its keys, config and index live in ~/.config/syncthing (preserved by the desktop
+    # bundle), which is also the live folder on Arch since 2026-12-22 (~/.local/state/syncthing is only a symlink
+    # to it there), so restoring ~/.config/syncthing keeps the device ID. Nothing to copy.
     services.syncthing = {
       enable = true;
       inherit user;
@@ -89,6 +120,12 @@
       openDefaultPorts = true;
       overrideDevices = false;
       overrideFolders = false;
+    };
+    # A plain `killall syncthing` exits 0, which the default Restart=on-failure treats as a clean stop
+    # (it left Syncthing down on Arch on 2026-12-22).
+    systemd.services.syncthing.serviceConfig = {
+      Restart = lib.mkForce "always";
+      RestartSec = lib.mkForce 5;
     };
 
     # restic REST server for server01's nightly backups (nixconf modules/hosts/server01/backup.nix):
@@ -106,6 +143,12 @@
       };
     };
     networking.firewall.interfaces.tailscale0.allowedTCPPorts = [8077];
+
+    # Keep the tailnet node the Arch install was: restoring Arch's /var/lib/tailscale (preserved by the desktop
+    # bundle) before tailscaled's first start keeps its node key and 100.79.145.12. Its name `pc` came from
+    # Arch's OS hostname (PC; prefs Hostname empty), so pin it: without this the node would rename itself to
+    # station01 and pc.cuttlefish-gentoo.ts.net (server01's backup target, webapp/webhook hosts) would break.
+    services.tailscale.extraSetFlags = ["--hostname=pc"];
 
     # Pruning and integrity checks of server01's repo run here, because server01 can't delete.
     systemd.user.services.restic-prune-server01 = {
@@ -152,5 +195,32 @@
         Persistent = true;
       };
     };
-  };
+
+    # Zen browser, the main browser (profile in ~/.config/zen, preserved above). Built from the same official
+    # release tarball as Arch's zen-browser-bin. KeePassXC-Browser's native-messaging host comes with the
+    # wrapper, so the extension finds keepassxc-proxy without the ~/.mozilla manifest Arch used.
+    environment.systemPackages = [
+      (inputs'.zen-browser.packages.beta.override {nativeMessagingHosts = [pkgs.keepassxc];})
+    ];
+
+    # Both GPUs (RTX 3060 12 GB + RTX 2060 SUPER 8 GB) as on Arch: persistence daemon, and the power and
+    # clock cap of the Arch install's gpu-power-cap.service (140 W fits both cards' ranges; clocks locked
+    # to 300-1500 MHz to cut transient spikes). Docker containers may use the GPUs (CDI), as on Arch.
+    hardware.nvidia.nvidiaPersistenced = true;
+    hardware.nvidia-container-toolkit.enable = true;
+    systemd.services.gpu-power-cap = {
+      description = "Cap NVIDIA GPU power and max clocks";
+      after = ["nvidia-persistenced.service"];
+      wants = ["nvidia-persistenced.service"];
+      wantedBy = ["multi-user.target"];
+      serviceConfig = let
+        smi = "${lib.getBin config.hardware.nvidia.package}/bin/nvidia-smi";
+      in {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = ["${smi} -pl 140" "${smi} -lgc 300,1500"];
+        ExecStop = "${smi} -rgc";
+      };
+    };
+  });
 }
