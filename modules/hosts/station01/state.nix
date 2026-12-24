@@ -22,7 +22,17 @@
     home = "/home/${user}";
     restic = "${pkgs.restic}/bin/restic";
   in {
+    # sshd makes this newer host key type itself. Unpreserved it would change at every boot, and clients that
+    # remember it would warn about a changed host key.
+    preservation.preserveAt."/persist".files = [
+      {
+        file = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
+        how = "symlink";
+        configureParent = true;
+      }
+    ];
     preservation.preserveAt."/persist".users.${user} = {
+      commonMountOptions = ["x-gvfs-hide"]; # else file managers list every folder below as a device
       directories = [
         # Logins and keys
         ".local/share/keyrings" # gnome-keyring: Chromium's cookie key ("Chromium Safe Storage") and app secrets
@@ -55,6 +65,9 @@
         "llama.cpp"
         ".llama-app"
         "models"
+        # Large caches: / is a tmpfs of a quarter of the RAM, and uv's alone was 10 GB on Arch
+        ".cache/uv"
+        ".cache/whisper" # speech-to-text models
         # Game saves kept outside Steam's folders
         ".config/StardewValley"
         ".local/share/Terraria"
@@ -78,8 +91,8 @@
 
     # The separate backup drive (sda1: LUKS + ext4) at ~/Media, as on Arch. It holds the Arch backup and
     # server01's restic backups, and is never touched by disko. nofail: a missing key or drive never blocks
-    # boot. Put its key at /persist/etc/cryptsetup-keys.d/media.key (on Arch: `sudo cat /etc/crypttab` shows
-    # which key file it uses), or change the key path to `none` to be asked for the passphrase instead.
+    # boot. Its key file must be at /persist/etc/cryptsetup-keys.d/media.key. Arch had none (it unlocked the drive
+    # with the TPM): the runbook's "Before" step 3 makes one, and the system backup carries it over.
     preferences.mediaDrive.enable = true;
     environment.etc.crypttab.text = ''
       media UUID=9e541e8e-6e05-4be8-92ea-93c01d0220c0 /persist/etc/cryptsetup-keys.d/media.key luks,nofail
