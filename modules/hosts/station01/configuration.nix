@@ -9,6 +9,7 @@
       station01State
       station01Apps
       station01Desktop
+      station01Backup
       desktop
       development
       steam
