@@ -26,7 +26,15 @@
         # 8k context, one slot, q8 KV cache: about 3.4 GB with the weights (file-backed, so reclaimable).
         # --cache-ram 0: llama-server otherwise keeps up to 8 GB of old prompts. On 2026-12-23 that had pushed 7.4 GB of
         # this process into swap, filled server01's swap and made every deriver call time out.
-        flags = ["--cache-ram" "0" "--ctx-size" "8192" "--parallel" "1" "--flash-attn" "on" "--cache-type-k" "q8_0" "--cache-type-v" "q8_0" "--jinja"];
+        # --reasoning-format none: with the default (auto) llama-server lets the model open with free text that it
+        # files under reasoning_content, and the JSON grammar only starts after it. Given the deriver's long prompt
+        # this Instruct model always opens with prose ("I need to extract ..."), so the grammar never started: every
+        # call wrote 800 tokens, returned empty content and was retried (2026-12-23: 18 of 31 calls hit the cap,
+        # ~29 % of the slot's time, and failed units lost their facts). With none, the first token is JSON.
+        # --batch-size 512: llama-server notices a cancelled request (client gone) only between batches. With the
+        # default 2048 an abandoned request kept the slot for 5-13 more minutes on this CPU (57 % of the slot's time
+        # on 2026-12-23); 512 cuts that to about a minute. Prompt speed is unchanged (the physical batch is 512).
+        flags = ["--cache-ram" "0" "--ctx-size" "8192" "--parallel" "1" "--flash-attn" "on" "--cache-type-k" "q8_0" "--cache-type-v" "q8_0" "--jinja" "--reasoning-format" "none" "--batch-size" "512"];
         memoryHigh = "3584M";
         memoryMax = "4G";
       };
