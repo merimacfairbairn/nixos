@@ -80,7 +80,10 @@
         enable = true;
         libraries = with pkgs;
           [stdenv.cc.cc.lib zlib zstd openssl curl glib libGL vulkan-loader]
-          ++ [libx11 libxi libxkbcommon] # cua-driver (the agents' computer use) doesn't start without them
+          # What Hermes' own downloads in ~/.hermes/tools link against: its Chromium (browser tool) and cua-driver
+          # (computer use). `hermes doctor` says they are fine even when they can't start.
+          ++ [nspr nss at-spi2-core cairo cups dbus expat libgbm pango systemdLibs alsa-lib]
+          ++ [libx11 libxcb libxcomposite libxdamage libxext libxfixes libxi libxkbcommon libxrandr libxtst]
           ++ lib.optional (builtins.elem "nvidia" config.services.xserver.videoDrivers) config.hardware.nvidia.package;
       };
 
