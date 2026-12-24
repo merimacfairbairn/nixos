@@ -3,6 +3,9 @@
     # Essentials
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     nixpkgs-stable.url = "github:nixos/nixpkgs/nixos-26.05";
+    # Only for station01's Chromium: the profile coming from Arch was written by 159 and an older one may refuse it.
+    # Drop this (and its use in hosts/station01/apps.nix) once nixpkgs itself has moved past this revision.
+    nixpkgs-chromium.url = "github:nixos/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
 
     flake-parts.url = "github:hercules-ci/flake-parts";
     import-tree.url = "github:vic/import-tree";

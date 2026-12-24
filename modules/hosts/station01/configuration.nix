@@ -8,9 +8,12 @@
       station01Config
       station01State
       station01Apps
+      station01Desktop
+      station01Backup
       desktop
       development
       steam
+      gameMode
       nvidiaDrivers
       hermes
 

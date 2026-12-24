@@ -1,11 +1,11 @@
-{...}: {
+{inputs, ...}: {
   # Programs of the Arch install that no other module brings (compared package by package on 2026-12-23).
   # Their settings and data are preserved in state.nix; without this file the data was there but not the apps.
   flake.modules.nixos.station01Apps = {pkgs, ...}: {
     environment.systemPackages = with pkgs; [
       # Apps
       obsidian # the vault ~/.hermes/brain
-      chromium # also the agents' browser, through the wrapper ~/.local/bin/chromium
+      inputs.nixpkgs-chromium.legacyPackages.${pkgs.stdenv.hostPlatform.system}.chromium # also the agents' browser, through the wrapper ~/.local/bin/chromium
       libreoffice
       claude-code
       opencode
