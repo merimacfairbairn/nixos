@@ -29,6 +29,19 @@
       tealdeer
       immich-go
       nixfmt
+      file
+      openssl
+      poppler-utils # pdftotext, pdftoppm: the agents' PDF and Office skills
+      qpdf
+      tesseract # text from scans
+      shellcheck
+      socat
+      lm_sensors # `sensors`: the watchdog's CPU temperature check
+      pciutils
+
+      # C compiler: ~/Sync/Projects/c, Neovim's treesitter parsers, Python packages without a wheel
+      gcc
+      gnumake
 
       # Wayland clipboard and screenshots
       wl-clipboard

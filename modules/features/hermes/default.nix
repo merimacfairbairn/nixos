@@ -66,7 +66,10 @@
 
     config = lib.mkIf cfg.enable {
       environment.systemPackages =
-        [hermes]
+        [
+          hermes
+          hermes.hermesDesktop # Hermes Desktop (on Arch: the build inside ~/.hermes/hermes-agent)
+        ]
         # What `hermes computer-use screen start` runs (the agents' own virtual screen): TigerVNC's Xvnc
         # plus a minimal XFCE session (bots/desktop/runtime.py REQUIRED_BINARIES).
         ++ (with pkgs; [tigervnc xfwm4 xfce4-panel xfdesktop xfce4-settings xfce4-terminal dbus xauth xdpyinfo xprop xsetroot xset setxkbmap]);
@@ -77,6 +80,7 @@
         enable = true;
         libraries = with pkgs;
           [stdenv.cc.cc.lib zlib zstd openssl curl glib libGL vulkan-loader]
+          ++ [libx11 libxi libxkbcommon] # cua-driver (the agents' computer use) doesn't start without them
           ++ lib.optional (builtins.elem "nvidia" config.services.xserver.videoDrivers) config.hardware.nvidia.package;
       };
 
