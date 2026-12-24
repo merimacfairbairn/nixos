@@ -154,7 +154,11 @@
         hermes-bot-screen = {
           description = "Virtual screen for the Hermes default (CLI) agent: its own Xvnc display";
           wantedBy = ["default.target"];
-          after = ["hermes-gateway.service"];
+          # default.target too: a unit default.target wants gets an implicit Before=default.target unless it is
+          # ordered after it. The gateway is (After=default.target), so without this the chain
+          # default.target -> bot-screen -> gateway -> default.target is a cycle, and systemd drops this
+          # unit's start job at boot (seen in the 2026-12-23 VM rehearsal: the bot screen never came up).
+          after = ["default.target" "hermes-gateway.service"];
           environment.PATH = lib.mkForce userPath;
           serviceConfig = {
             Type = "oneshot";
