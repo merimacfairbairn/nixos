@@ -58,6 +58,13 @@ provider_params = { timeout = 1800.0 }
 ENABLED = true
 
 [dialectic]
+# OFF on this CPU (2026-12-23): its prompt is ~3,800 tokens, which takes 11-13 min to read here, while Hermes gives
+# up after 30 s (automatic recall) or 120 s (honcho_chat). Honcho does not notice the hang-up: the OpenAI SDK
+# retried each timed-out call twice and Honcho three times, so one unanswered question kept re-queuing work on
+# the single model slot for up to ~2 h. Result: 0 answers, 123 failed questions in 8 h, 57 % of the slot's time.
+# Every level below therefore points at 127.0.0.1:8109, where nothing listens: honcho_chat fails within seconds
+# and the slot stays with the deriver. Search, the peer card and the stored facts are unaffected.
+# To turn the dialectic back on, set each level's base_url to http://127.0.0.1:8101/v1 again (or to a GPU server).
 MAX_OUTPUT_TOKENS = 1500
 MAX_INPUT_TOKENS = 6000
 SESSION_HISTORY_MAX_TOKENS = 2000
@@ -72,8 +79,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.minimal.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8109/v1"
+provider_params = { timeout = 10.0 }
 
 [dialectic.levels.low]
 MAX_TOOL_ITERATIONS = 3
@@ -84,8 +91,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.low.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8109/v1"
+provider_params = { timeout = 10.0 }
 
 [dialectic.levels.medium]
 MAX_TOOL_ITERATIONS = 2
@@ -95,8 +102,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.medium.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8109/v1"
+provider_params = { timeout = 10.0 }
 
 [dialectic.levels.high]
 MAX_TOOL_ITERATIONS = 4
@@ -106,8 +113,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.high.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8109/v1"
+provider_params = { timeout = 10.0 }
 
 [dialectic.levels.max]
 MAX_TOOL_ITERATIONS = 6
@@ -117,8 +124,8 @@ transport = "openai"
 model = "honcho-llm"
 
 [dialectic.levels.max.model_config.overrides]
-base_url = "http://127.0.0.1:8101/v1"
-provider_params = { timeout = 900.0 }
+base_url = "http://127.0.0.1:8109/v1"
+provider_params = { timeout = 10.0 }
 
 [summary]
 ENABLED = true
@@ -132,6 +139,8 @@ model = "honcho-llm"
 
 [summary.model_config.overrides]
 base_url = "http://127.0.0.1:8101/v1"
+# Same reason as the deriver's: wait for the slot instead of the SDK's 10-min default plus two retries.
+provider_params = { timeout = 1800.0 }
 
 [dream]
 # Off until Honcho's model runs on a GPU: dream passes are long LLM jobs that starve the deriver on this CPU.
