@@ -13,6 +13,7 @@
       desktop
       development
       steam
+      gameMode
       nvidiaDrivers
       hermes
 
