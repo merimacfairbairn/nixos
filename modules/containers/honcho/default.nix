@@ -44,10 +44,13 @@
         file = "Qwen3-Embedding-0.6B-Q8_0.gguf";
         url = "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf";
         sha256 = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439";
-        # A whole input must fit one micro-batch for pooled embeddings; config.toml caps inputs at 2000 tokens.
-        flags = ["--cache-ram" "0" "--ctx-size" "2048" "--parallel" "1" "--batch-size" "2048" "--ubatch-size" "2048" "--embeddings" "--pooling" "last"];
-        memoryHigh = "900M";
-        memoryMax = "1200M";
+        # A whole input must fit one micro-batch for pooled embeddings. config.toml caps inputs at 2000 tokens, but
+        # Honcho counts them with OpenAI's tokenizer and this model needs up to 15 % more (2026-12-25: 2097 and 2059
+        # tokens). With 2048 those chunks got HTTP 400, their messages never became searchable and Honcho retried
+        # them for days. 2560 leaves 28 % headroom and costs about 200 MB, so the memory caps go up with it.
+        flags = ["--cache-ram" "0" "--ctx-size" "2560" "--parallel" "1" "--batch-size" "2560" "--ubatch-size" "2560" "--embeddings" "--pooling" "last"];
+        memoryHigh = "1100M";
+        memoryMax = "1400M";
       };
     };
     honchoConfig = "${./config.toml}:/app/config.toml:ro";
