@@ -2,8 +2,8 @@
   # Honcho: self-hosted memory server for the Hermes agents (all profiles, all machines on the tailnet).
   # Sized for server01 (i5-6300U, 2 cores/4 threads, 7.6 GB RAM shared with immich and Home Assistant): about
   # 4.6 GB in total, every part memory-capped, the model servers at Nice 10.
-  # Every model call stays on this box: two CPU llama.cpp servers (a 4B instruct model for the deriver,
-  # dialectic, summaries and dreams; a 0.6B embedding model). Settings: ./config.toml.
+  # Every model call stays on the user's machines. The LLM work goes to the PC's Strata; the 4B model here takes
+  # over while the PC is off. Embeddings (a 0.6B model) always run here. Settings: ./config.toml.
   # Hermes side: `hermes plugins install honcho`, then baseUrl http://server01.<tailnet>:8000 (see the
   # runbook in the agent-workspace vault).
   flake.modules.nixos.containerHoncho = {
@@ -16,6 +16,8 @@
     # `latest` on 2026-12-15, pinned by digest; update both together.
     image = "ghcr.io/plastic-labs/honcho:latest@sha256:9f481b15f8ffe7f86a02ab5923c1996a12338a757079015519ced0d6ba3d9b61";
     apiPort = 8000;
+    # The PC's Tailscale address and the port of its honcho-strata-proxy, which only lets server01 in.
+    pcStrata = "100.79.145.12:8081";
     models = {
       llm = {
         alias = "honcho-llm";
@@ -44,10 +46,13 @@
         file = "Qwen3-Embedding-0.6B-Q8_0.gguf";
         url = "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf";
         sha256 = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439";
-        # A whole input must fit one micro-batch for pooled embeddings; config.toml caps inputs at 2000 tokens.
-        flags = ["--cache-ram" "0" "--ctx-size" "2048" "--parallel" "1" "--batch-size" "2048" "--ubatch-size" "2048" "--embeddings" "--pooling" "last"];
-        memoryHigh = "900M";
-        memoryMax = "1200M";
+        # A whole input must fit one micro-batch for pooled embeddings. config.toml caps inputs at 2000 tokens, but
+        # Honcho counts them with OpenAI's tokenizer and this model needs up to 15 % more (2026-12-25: 2097 and 2059
+        # tokens). With 2048 those chunks got HTTP 400, their messages never became searchable and Honcho retried
+        # them for days. 2560 leaves 28 % headroom and costs about 200 MB, so the memory caps go up with it.
+        flags = ["--cache-ram" "0" "--ctx-size" "2560" "--parallel" "1" "--batch-size" "2560" "--ubatch-size" "2560" "--embeddings" "--pooling" "last"];
+        memoryHigh = "1100M";
+        memoryMax = "1400M";
       };
     };
     honchoConfig = "${./config.toml}:/app/config.toml:ro";
@@ -104,6 +109,46 @@
           mv "$target.part" "$target"
         fi
       '') (lib.attrValues models);
+    };
+
+    # LLM router: the PC's Strata while it answers, else the small model here. The PC is often off, and Honcho's own
+    # fallback only starts after two timed-out attempts (about 15 minutes), so the health check decides instead.
+    services.haproxy = {
+      enable = true;
+      config = ''
+        global
+          maxconn 64
+          log /dev/log local0 notice
+        defaults
+          mode http
+          log global
+          timeout connect 3s
+          # One slow answer from the 4B model can take many minutes.
+          timeout client 30m
+          timeout server 30m
+          timeout check 5s
+        frontend honcho-in
+          bind 127.0.0.1:8100
+          default_backend honcho-llm
+        backend honcho-llm
+          option httpchk
+          http-check send meth GET uri /v1/models ver HTTP/1.1 hdr Host 127.0.0.1:8080
+          # Strata answers only to its own address (DNS rebinding protection); llama-server doesn't care.
+          http-request set-header Host 127.0.0.1:8080
+          option redispatch
+          retries 2
+          server pc ${pcStrata} check inter 10s fall 2 rise 2
+          server here 127.0.0.1:${toString models.llm.port} backup
+        # Memory questions (dialectic): the PC or nothing. This CPU can't answer them in time, see ./config.toml.
+        frontend honcho-dialectic-in
+          bind 127.0.0.1:8103
+          default_backend honcho-dialectic
+        backend honcho-dialectic
+          option httpchk
+          http-check send meth GET uri /v1/models ver HTTP/1.1 hdr Host 127.0.0.1:8080
+          http-request set-header Host 127.0.0.1:8080
+          server pc ${pcStrata} check inter 10s fall 2 rise 2
+      '';
     };
 
     systemd.services.honcho-llm = llamaService models.llm;
